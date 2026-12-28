@@ -4,11 +4,10 @@ What was run before `@mimor/fastly` was first published.
 
 ## Verdict
 
-**The bar is met but for `originInspector`; many methods that change something
-are not proven.** Reading, changing a version and purging ran against a live
-account with one VCL service. The rest was tested against an in-memory stand-in,
-which answers the way Fastly's own API client and its recorded calls say Fastly
-does.
+**The bar is met; many methods that change something are not proven.** Reading,
+changing a version and purging a whole service ran against a live account with
+one VCL service. The rest was tested against an in-memory stand-in, which
+answers the way Fastly's own API client and its recorded calls say Fastly does.
 
 ## The bar
 
@@ -18,6 +17,10 @@ does.
   `diffVersions`.
 
 ## Runs
+
+The reads and the dry runs were made with the code as published. The change that
+was activated and the purge were made earlier the same day, before the fixes of
+the final review.
 
 | Step                                            | Result                                                                          |
 | ----------------------------------------------- | ------------------------------------------------------------------------------- |
@@ -29,7 +32,7 @@ does.
 | `checkDomains`                                  | ran; the service had no domains in its version                                  |
 | `listPublicIps`, `listPops`                     | ran                                                                             |
 | `historical`, `usage`, `realtime`               | ran                                                                             |
-| `domainInspector`                               | says that the service does not have the product                                 |
+| `domainInspector`, `originInspector`            | say that the service does not have the product                                  |
 | config `ensure`, two fields of a backend        | planned, then activated; `diffVersions` shows those two fields and nothing else |
 | the same `ensure` again                         | `unchanged`                                                                     |
 | `purgeAll`                                      | done                                                                            |
@@ -44,6 +47,7 @@ does.
 
 ## Not run
 
-- `originInspector`, and stores, ACLs and dictionaries that hold something.
+- `purgeUrl`, `purgeKeys` and `deleteObjects`.
+- Stores, ACLs and dictionaries that hold something.
 - Any change to services, domains, edge data, stores, TLS or access.
 - Compute services.

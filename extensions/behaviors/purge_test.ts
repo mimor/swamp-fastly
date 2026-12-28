@@ -126,4 +126,8 @@ Deno.test("what a purged URL can hide is not stored or logged", async () => {
     refused.error?.message,
     "Fastly POST /purge/www.example.com/a failed with 403: no",
   );
+  const broken = await run(f, "purgeUrl", {
+    url: "https://exa mple.com/a?sig=s3cret",
+  });
+  assertEquals(broken.error?.message, "url is not a valid URL");
 });

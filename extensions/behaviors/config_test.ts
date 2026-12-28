@@ -226,6 +226,7 @@ Deno.test("ensure makes what is referred to first, and deletes only in the kinds
       domain: [],
     },
     replaceKinds: ["domain", "backend"],
+    confirm: true,
     http3: true,
   });
   assertEquals(error, undefined);
@@ -652,4 +653,56 @@ Deno.test("a secret among the objects, or something else among the secrets, is r
     "logging/https l: header_value is a secret, give it in secrets; logging/https l: method is not a secret, give it in objects; secrets names logging/https m, but objects does not",
   );
   assertEquals(f.calls.length, 0);
+});
+
+Deno.test("a change that went live is no failure when it cannot be read back", async () => {
+  const f = site();
+  f.on("PUT", "/service/:id/version/3/activate", () => {
+    f.services[0].versions[1].active = false;
+    Object.assign(f.services[0].versions[2], { active: true, locked: true });
+    for (let i = 0; i < 4; i++) f.failNext("GET /service", 503);
+    return {};
+  });
+  const { written, error, logs } = await run(f, "ensure", {
+    ...newOrigin,
+    activate: true,
+  });
+  assertEquals(error, undefined);
+  assertEquals(written.map((w) => w.data.status), ["activated"]);
+  assertEquals(logs.includes("could not be read back"), true);
+});
+
+Deno.test("a secret that Fastly quotes is kept out of the record and the error", async () => {
+  const f = site();
+  f.failNext("POST /service/svc1/version/3/logging/https", 400, {
+    msg: `Bad value '${SECRET}'`,
+  });
+  const { written, error, logs } = await run(f, "ensure", {
+    service: "site",
+    objects: { "logging/https": [{ name: "l" }] },
+    secrets: {
+      "logging/https": {
+        l: { url: "https://logs.example.com", header_value: SECRET },
+      },
+    },
+  });
+  assertEquals(written[0].data.status, "failed");
+  assertEquals(error?.message.includes("Bad value '(redacted)'"), true);
+  assertEquals((JSON.stringify(written) + logs).includes(SECRET), false);
+});
+
+Deno.test("deleting all of a kind needs confirm, and planning it does not", async () => {
+  const f = site();
+  const args = {
+    service: "site",
+    objects: { snippet: [] },
+    replaceKinds: ["snippet"],
+  };
+  const no = await run(f, "ensure", args);
+  assertEquals(no.error?.message.includes("every snippet"), true);
+  assertEquals(f.calls.length, 0);
+  const plan = await run(f, "ensure", { ...args, dryRun: true });
+  assertEquals(plan.written[0].data.status, "planned");
+  const yes = await run(f, "ensure", { ...args, confirm: true });
+  assertEquals(yes.written[0].data.status, "drafted");
 });

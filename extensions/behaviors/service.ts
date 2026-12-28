@@ -21,6 +21,7 @@ import {
   type Handle,
   requireConfirm,
 } from "./_lib/context.ts";
+import { activate } from "./_lib/config.ts";
 import {
   activeVersion,
   findService,
@@ -286,8 +287,12 @@ export const behavior = {
               }. It was not activated.`,
             );
           }
-          const path = `${versionPath(service.id, version.number)}/activate`;
-          await client.request("PUT", staging ? `${path}/staging` : path);
+          if (staging) {
+            await client.request(
+              "PUT",
+              `${versionPath(service.id, version.number)}/activate/staging`,
+            );
+          } else await activate(client, service.id, version.number);
         }
         context.logger.info(
           "Version {version} of {service} {outcome} in {environment}",
@@ -298,7 +303,15 @@ export const behavior = {
             environment: args.environment ?? "production",
           },
         );
-        return await record(client, context, service.id);
+        try {
+          return await record(client, context, service.id);
+        } catch (e) {
+          throw new Error(
+            `Version ${version.number} of ${service.name} is active, but could not be recorded: ${
+              e instanceof Error ? e.message : String(e)
+            }`,
+          );
+        }
       },
     },
 

@@ -106,7 +106,7 @@ Deno.test("redact hides a secret that is set and shows one that is not", () => {
 
 Deno.test("problems name the object and the field, never a value", () => {
   assertEquals(objectProblems("backend", { name: "o", port: 443 }), []);
-  assertEquals(objectProblems("backend", { name: "o", port: null }), []);
+  assertEquals(objectProblems("backend", { name: "o", shield: null }), []);
   assertEquals(objectProblems("backend", { name: "o", port: "hunter2" }), [
     "backend o: port must be a whole number",
   ]);
@@ -172,4 +172,29 @@ Deno.test("what cannot converge is refused: a cleared default, half a response",
       .length,
     1,
   );
+});
+
+Deno.test("the placement of logging is cleared with null, which takes JSON", () => {
+  assertEquals(
+    encodeFields("logging/s3", { placement: null, period: 5, path: null }),
+    { json: { placement: null, period: 5, path: "" } },
+  );
+  assertEquals(encodeFields("logging/s3", { period: 5 }), {
+    form: { period: "5" },
+  });
+});
+
+Deno.test("a backend field with a default cannot be cleared", () => {
+  assertEquals(objectProblems("backend", { name: "o", port: null }), [
+    "backend o: port cannot be cleared, Fastly puts its default back",
+  ]);
+});
+
+Deno.test("the user name and password in the URL of a logging endpoint are not stored", () => {
+  const shown = redact("logging/elasticsearch", {
+    name: "l",
+    url: "https://u:s3cret@logs.example.com/x@y",
+  });
+  assertEquals(shown.url, "https://(redacted)@logs.example.com/x@y");
+  assertEquals(objectProblems("logging/elasticsearch", shown).length, 1);
 });

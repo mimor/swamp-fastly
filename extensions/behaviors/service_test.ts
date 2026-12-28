@@ -211,3 +211,17 @@ Deno.test("a refused change fails with what Fastly said", async () => {
   );
   assertEquals(written, []);
 });
+
+Deno.test("activateVersion looks again when the answer to it was lost", async () => {
+  const f = account();
+  f.failNext("PUT /service/a/version/1/activate", 503);
+  const lost = await run(f, "activateVersion", { service: "site", version: 1 });
+  assertEquals(lost.error?.message.includes("503"), true);
+  f.on("PUT", "/service/a/version/1/activate", () => {
+    for (const v of f.services[1].versions) v.active = v.number === 1;
+    return new Response("", { status: 503 });
+  });
+  const live = await run(f, "activateVersion", { service: "site", version: 1 });
+  assertEquals(live.error, undefined);
+  assertEquals(live.written[0].data.activeVersion, 1);
+});

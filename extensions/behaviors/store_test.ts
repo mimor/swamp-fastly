@@ -144,6 +144,14 @@ Deno.test("sync records the stores of every kind, following every page", async (
     "kvStore-kv3",
     "secretStore-sec2",
     "secretStore-sec1",
+    "inventory-config",
+    "inventory-kv",
+    "inventory-secret",
+  ]);
+  assertEquals((written[8].data.stores as Row[]).map((x) => x.id), [
+    "kv2",
+    "kv1",
+    "kv3",
   ]);
   assertEquals(written[1].data.items, { a: "1", b: "2" });
   assertEquals(written[3].data.keys, ["one", "two", "dir/three"]);
@@ -156,9 +164,13 @@ Deno.test("sync keeps to the kinds given and says when it left keys out", async 
   const t = runner(s);
   await t.run("sync", { kinds: ["kv"], maxKeys: 1 });
   const written = t.written();
-  assertEquals(written.map((w) => w.specName), ["kvStore", "kvStore"]);
+  assertEquals(written.map((w) => w.specName), [
+    "kvStore",
+    "kvStore",
+    "inventory",
+  ]);
   assertEquals(written[1].data.keys, ["one"]);
-  assertEquals(written.map((w) => w.data.truncated), [false, true]);
+  assertEquals(written.slice(0, 2).map((w) => w.data.truncated), [false, true]);
   assert(
     s.fastly.calls.every((c) => c.path.startsWith("/resources/stores/kv")),
   );
@@ -224,10 +236,14 @@ Deno.test("deleteStore deletes an empty store, and a Secret Store with its secre
     "/resources/stores/kv/kv2",
     "/resources/stores/secret/sec1",
   ]);
-  assertEquals(t.written().map((w) => w.data.deleted), [
-    ["empty"],
-    ["empty"],
-    ["keys"],
+  const [changes, stores] = [0, 1].map((n) =>
+    t.written().filter((_w, i) => i % 2 === n).map((w) => w.data)
+  );
+  assertEquals(changes.map((d) => d.deleted), [["empty"], ["empty"], ["keys"]]);
+  assertEquals(stores.map((d) => [d.id, d.deletedAt !== null]), [
+    ["cfg2", true],
+    ["kv2", true],
+    ["sec1", true],
   ]);
 });
 
@@ -564,7 +580,9 @@ Deno.test("deleteStore succeeds when the store goes while it is at it", async ()
   s.fastly.failNext("DELETE", 404, {});
   await t.run("deleteStore", { kind: "kv", store: "empty", confirm: true });
   assertEquals(
-    t.written().map((w) => [w.name, w.data.deleted, w.data.absent]),
+    t.written().filter((w) => w.specName === "change").map((
+      w,
+    ) => [w.name, w.data.deleted, w.data.absent]),
     [
       ["change-sec1", [], ["keys"]],
       ["change-kv2", [], ["empty"]],
@@ -585,5 +603,7 @@ Deno.test("sync goes on without a kind the token may not list, unless it was ask
     t.written().map((w) => w.specName).includes("secretStore"),
     true,
   );
+  const kv = t.written().find((w) => w.name === "inventory-kv");
+  assertEquals([kv?.data.readable, kv?.data.stores], [false, []]);
   await assertRejects(() => t.run("sync", { kinds: ["kv"] }), Error, "403");
 });

@@ -128,7 +128,7 @@ async function finish(
 ): Promise<{ dataHandles: Handle[] }> {
   const handle = await context.writeResource(
     "change",
-    `change-${canonical(change.fqdn).replace("*", "wildcard")}`,
+    `change-${canonical(change.fqdn).replace("*", "_wildcard")}`,
     { ...change, at: new Date().toISOString() },
   );
   context.logger.info("Domain {fqdn}: {action}, dry run {dryRun}", {

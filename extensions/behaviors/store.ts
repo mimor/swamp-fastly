@@ -71,6 +71,9 @@ const StoreFields = {
   name: z.string(),
   createdAt: z.string().nullable(),
   updatedAt: z.string().nullable(),
+  deletedAt: z.string().nullable().describe(
+    "When deleteStore deleted it or found it gone; null while it exists",
+  ),
   syncedAt: z.string(),
 };
 
@@ -90,6 +93,14 @@ const KvStoreSchema = z.strictObject({
 const SecretStoreSchema = z.strictObject({
   ...StoreFields,
   secretNames: z.array(z.string()).describe("Names of the secrets"),
+});
+
+const InventorySchema = z.strictObject({
+  kind: z.enum(KINDS),
+  readable: z.boolean().describe("false when the token may not list this kind"),
+  stores: z.array(z.strictObject({ id: z.string(), name: z.string() }))
+    .describe("The stores there are; one not named here is gone"),
+  syncedAt: z.string(),
 });
 
 const ChangeSchema = z.strictObject({
@@ -277,6 +288,7 @@ function writeStore(
   kind: StoreKind,
   store: Store,
   contents: Record<string, unknown>,
+  deletedAt: string | null = null,
 ): Promise<Handle> {
   return context.writeResource(SPECS[kind], `${SPECS[kind]}-${store.id}`, {
     id: store.id,
@@ -284,9 +296,17 @@ function writeStore(
     createdAt: store.created_at ?? null,
     updatedAt: store.updated_at ?? null,
     ...contents,
+    deletedAt,
     syncedAt: new Date().toISOString(),
   });
 }
+
+/** What the record of a store says it holds once it is gone. */
+const NOTHING: Record<StoreKind, Record<string, unknown>> = {
+  config: { items: {} },
+  kv: { keys: [], truncated: false },
+  secret: { secretNames: [] },
+};
 
 function writeChange(
   context: Context,
@@ -392,6 +412,13 @@ export const behavior = {
       lifetime: "infinite",
       garbageCollection: 20,
     },
+    inventory: {
+      description:
+        "Which stores of a kind there were at the last sync (inventory-<kind>)",
+      schema: InventorySchema,
+      lifetime: "infinite",
+      garbageCollection: 20,
+    },
     change: {
       description:
         "The last change, or dry run of one, to a store or what it holds (change-<id>, or change-absent-<hash> when the store to delete was not there)",
@@ -420,6 +447,7 @@ export const behavior = {
         const maxKeys = args.maxKeys ?? DEFAULT_MAX_KEYS;
         const kinds = args.kinds?.length ? new Set(args.kinds) : KINDS;
         const stores: { kind: StoreKind; store: Store }[] = [];
+        const refused = new Set<StoreKind>();
         for (const kind of kinds) {
           let found: Store[];
           try {
@@ -435,6 +463,7 @@ export const behavior = {
               "Fastly refuses this token {kind}s, so none were recorded",
               { kind: TITLES[kind] },
             );
+            refused.add(kind);
             continue;
           }
           for (const store of found) stores.push({ kind, store });
@@ -447,6 +476,17 @@ export const behavior = {
         const dataHandles: Handle[] = [];
         for (const [i, { kind, store }] of stores.entries()) {
           dataHandles.push(await writeStore(context, kind, store, contents[i]));
+        }
+        for (const kind of kinds) {
+          dataHandles.push(
+            await context.writeResource("inventory", `inventory-${kind}`, {
+              kind,
+              readable: !refused.has(kind),
+              stores: stores.filter((s) => s.kind === kind)
+                .map(({ store }) => ({ id: store.id, name: store.name })),
+              syncedAt: new Date().toISOString(),
+            }),
+          );
         }
         context.logger.info("Recorded {count} store(s)", {
           count: stores.length,
@@ -574,6 +614,13 @@ export const behavior = {
             gone
               ? outcome([], { absent: [store.name] })
               : outcome([{ effect: "deleted", label: store.name }]),
+          ),
+          await writeStore(
+            context,
+            kind,
+            store,
+            NOTHING[kind],
+            new Date().toISOString(),
           ),
         ];
         context.logger.info(

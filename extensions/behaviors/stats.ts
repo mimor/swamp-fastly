@@ -327,7 +327,11 @@ async function checkRegion(client: FastlyClient, region?: string) {
 /** A time for the inspectors, which take no expressions such as "1 day ago". */
 function unixTime(name: string, text?: string): string | undefined {
   if (text === undefined || /^\d+$/.test(text)) return text;
-  const ms = /^\d{4}-\d\d-\d\d/.test(text) ? Date.parse(text) : NaN;
+  // Without an offset it is UTC, as for historical, and not local time.
+  const zoned = !/T/i.test(text) || /(Z|[+-]\d\d:?\d\d)$/i.test(text)
+    ? text
+    : `${text}Z`;
+  const ms = /^\d{4}-\d\d-\d\d/.test(text) ? Date.parse(zoned) : NaN;
   if (Number.isNaN(ms)) {
     throw new Error(
       `${name} must be an ISO 8601 time or a Unix time in seconds`,

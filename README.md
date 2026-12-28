@@ -45,7 +45,8 @@ only what you will use, and limit it to the services it is for:
 | Purging everything              | `purge_all`    |
 | Changing anything               | `global`       |
 
-A token can do no more than the user it belongs to. Put it in a swamp vault. The
+Purging keys or everything also needs `global:read`, to look up the service. A
+token can do no more than the user it belongs to. Put it in a swamp vault. The
 command asks for the value, so it does not end up in your shell history:
 
 ```sh
@@ -118,19 +119,21 @@ A `service` is always given by its name or its id.
 
 ## The config type
 
-| Method          | Arguments                                                                                                                                              | Does                                                      |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------- |
-| `sync`          | `services`, `version`, both optional                                                                                                                   | Stores the whole configuration of a version.              |
-| `ensure`        | `service`, `objects`, `secrets`, `replaceKinds`, `settings`, `http3`, `imageOptimizer`, `version`, `activate` (`false`), `comment`, `dryRun` (`false`) | Creates and updates what is given. Leaves the rest alone. |
-| `deleteObjects` | `service`, `objects`, `version`, `activate` (`false`), `comment`, `confirm` (`false`)                                                                  | Deletes the objects named, and only with `confirm: true`. |
-| `diffVersions`  | `service`, `from`, `to`                                                                                                                                | Stores how two versions differ.                           |
-| `checkDomains`  | `service`                                                                                                                                              | Stores whether the DNS of each domain points at Fastly.   |
-| `uploadPackage` | `service`, `path`, `version`, `activate` (`false`), `comment`                                                                                          | Uploads a Compute package.                                |
+| Method          | Arguments                                                                                                                                                         | Does                                                      |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `sync`          | `services`, `version`, both optional                                                                                                                              | Stores the whole configuration of a version.              |
+| `ensure`        | `service`, `objects`, `secrets`, `replaceKinds`, `settings`, `http3`, `imageOptimizer`, `version`, `activate` (`false`), `comment`, `dryRun` (`false`), `confirm` | Creates and updates what is given. Leaves the rest alone. |
+| `deleteObjects` | `service`, `objects`, `version`, `activate` (`false`), `comment`, `confirm` (`false`)                                                                             | Deletes the objects named, and only with `confirm: true`. |
+| `diffVersions`  | `service`, `from`, `to`                                                                                                                                           | Stores how two versions differ.                           |
+| `checkDomains`  | `service`                                                                                                                                                         | Stores whether the DNS of each domain points at Fastly.   |
+| `uploadPackage` | `service`, `path`, `version`, `activate` (`false`), `comment`                                                                                                     | Uploads a Compute package.                                |
 
 ### How a change is made
 
 1. The version that serves traffic is read and compared with what you gave. When
-   nothing differs, nothing is made.
+   nothing differs, nothing is made. A service without an active version starts
+   from its last one, and if that is an open draft, it is changed in place with
+   all that is in it already.
 2. That version is cloned into a draft, and only the fields that differ are
    sent.
 3. Fastly validates the draft.
@@ -165,7 +168,8 @@ version: set it with `setSnippetContent` of the edge-data type. What was asked
 but not done is in the `notes` of the change.
 
 An object cannot be renamed: another name is another object. To delete every
-object of a kind that you did not give, name the kind in `replaceKinds`.
+object of a kind that you did not give, name the kind in `replaceKinds`. An
+empty list deletes all of the kind, which needs `confirm: true`.
 
 ### Secrets
 
@@ -185,8 +189,11 @@ secrets:
 ```
 
 They are sent to Fastly and compared with what it holds, but stored as
-`(redacted)`. A secret among the `objects` is refused. VCL, snippets and logging
-formats are stored as they are, so keep secrets out of those.
+`(redacted)`. A secret among the `objects` is refused, and a user name and
+password in the `url` of a logging endpoint are not stored either. VCL,
+snippets, headers (those of health checks too), logging formats, and the items
+of Config Stores and of readable dictionaries are stored as they are, so keep
+secrets out of those.
 
 ## The domain type
 
@@ -240,7 +247,8 @@ as `secretItems`, sent without comparing and never stored.
 | `deleteSecrets`     | `store`, `names`, `confirm`                                | Deletes secrets.                                                |
 
 `kind` is `config`, `kv` or `secret`. `sync` without `kinds` skips a kind that
-the token may not list, and says so in the log.
+the token may not list, and says so in `inventory-<kind>`. That record names the
+stores there are; a store that is not in it is gone.
 
 ## The tls type
 
@@ -326,8 +334,10 @@ deno task test
 ```
 
 The tests run against an in-memory stand-in for the Fastly API and never reach
-the real one. The terms used here are in [GLOSSARY.md](GLOSSARY.md), and what
-was run against a live account is in [docs/proving.md](docs/proving.md).
+the real one. The terms used here are in
+[GLOSSARY.md](https://github.com/mimor/swamp-fastly/blob/main/GLOSSARY.md), and
+what was run against a live account is in
+[docs/proving.md](https://github.com/mimor/swamp-fastly/blob/main/docs/proving.md).
 
 This extension is not made or endorsed by Fastly.
 

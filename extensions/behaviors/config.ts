@@ -32,6 +32,7 @@ import {
   redactConfig,
   runChange,
   SettingsSchema,
+  withoutSecrets,
   withSecrets,
 } from "./_lib/config.ts";
 import {
@@ -155,6 +156,9 @@ const EnsureArgs = ServiceArg.extend({
   activate: ActivateArg,
   comment: CommentArg,
   dryRun: z.boolean().default(false).describe("Only plan, change nothing"),
+  confirm: z.boolean().default(false).describe(
+    "Must be true when replaceKinds names a kind with an empty list, which deletes all of it",
+  ),
 });
 
 const DeleteArgs = ServiceArg.extend({
@@ -233,10 +237,15 @@ async function finish(
   operation: z.infer<typeof ResultSchema>["operation"],
   baseVersion: number,
   changes: readonly Change[],
-  outcome: Outcome,
+  ended: Outcome,
   activates: boolean,
   notes: string[] = [],
 ): Promise<{ dataHandles: Handle[] }> {
+  const outcome = {
+    ...ended,
+    validation: withoutSecrets(ended.validation, changes),
+    error: withoutSecrets(ended.error, changes),
+  };
   const dataHandles = [
     await context.writeResource("change", `change-${service.id}`, {
       serviceId: service.id,
@@ -278,8 +287,20 @@ async function finish(
     throw new Error(`${outcome.error}.${draft} Nothing was activated.`);
   }
   if (outcome.status === "activated") {
-    const fresh = await findService(client, service.id);
-    dataHandles.push(await writeConfig(client, context, fresh));
+    // The change is live by now, so failing to read it back is no failure.
+    try {
+      const fresh = await findService(client, service.id);
+      dataHandles.push(await writeConfig(client, context, fresh));
+    } catch (e) {
+      context.logger.warning(
+        "Version {version} of {service} is active, but could not be read back, so config was not recorded: {error}",
+        {
+          version: outcome.version,
+          service: service.name,
+          error: e instanceof Error ? e.message : String(e),
+        },
+      );
+    }
   }
   context.logger.info(
     "{operation} on {service}: {status}, {count} change(s), version {version}",
@@ -385,6 +406,15 @@ export const behavior = {
           http3: args.http3,
           imageOptimizer: args.imageOptimizer,
         };
+        const emptied = (args.replaceKinds ?? [])
+          .filter((kind) => args.objects?.[kind]?.length === 0);
+        if (emptied.length > 0 && !args.dryRun && !args.confirm) {
+          throw new Error(
+            `This deletes every ${
+              emptied.join(" and every ")
+            }. Pass confirm: true to do it.`,
+          );
+        }
         const service = await findService(client, args.service);
         checkDesired(service.type, desired);
         const base = pickVersion(service, args.version);

@@ -1,0 +1,82 @@
+{
+  "extension": "@mimor/fastly",
+  "version": "2026.12.28.1",
+  "reviewedAt": "2026-12-28T11:29:53Z",
+  "dimensions": [
+    {
+      "id": "credentials-secrets",
+      "verdict": "pass",
+      "note": "apiToken is a sensitive global argument and goes only into the Fastly-Key header. Secret fields of objects are an argument of their own (secrets), as are the values of write-only dictionaries (secretItems), KV values, store secrets and private keys; none is stored, logged or left in an error, and text of Fastly that quotes one is cleaned. Token values are dropped when answers are parsed. Fixed in this review: the query of a purged URL in two error texts, user name and password in the URL of a logging endpoint, and a secret quoted in Fastly's error. VCL, headers, logging formats and readable items are stored as they are, which the README says."
+    },
+    {
+      "id": "logging-quality",
+      "verdict": "pass",
+      "note": "Every method logs one line on completion with structured placeholders, and a warning for a change that stopped part-way, a kind of store that could not be listed and what was asked but not done. By design there is no entry line. Nothing sensitive is logged."
+    },
+    {
+      "id": "error-handling",
+      "verdict": "pass",
+      "note": "A refusal is a FastlyApiError with the call, the HTTP status and Fastly's message. Changes to a version are made on a draft; one that fails leaves the draft, records how far it came and throws after that. Fixed in this review: a change that went live but could not be read back looked like a failure, and activateVersion did not look again when the answer to it was lost. Known limit: when a later batch of purgeKeys fails, the batches before it are not recorded."
+    },
+    {
+      "id": "testing-completeness",
+      "verdict": "pass",
+      "note": "232 tests against an in-memory stand-in for the API, injected as the client; none reaches Fastly. They cover success, refusal, part-way failure, dry run, missing confirm and convergence, and parse what is written against the strict schemas. One configuration change and one purge ran live; docs/proving.md lists what did not."
+    },
+    {
+      "id": "idempotency-resilience",
+      "verdict": "pass",
+      "note": "A second run of an ensure method sends nothing, and deleting what is gone succeeds and says so. 1,582 recorded fields over all 45 kinds of object compared equal to Fastly's recorded answers. Reads are tried again on 429 and 5xx, changes on 429 only. Fixed in this review: clearing a backend field that Fastly fills with a default never settled, and is refused now."
+    },
+    {
+      "id": "api-contracts",
+      "verdict": "pass",
+      "note": "Paths, fields, encodings and paging were compared with Fastly's Go client and its recorded calls, and answers are parsed with zod. Lists are read to the end or fail. Fixed in this review: the placement of a logging endpoint is cleared with null in JSON, as the Go client does; seen in its recordings, not live. Not known: whether making a second main VCL unsets the first."
+    },
+    {
+      "id": "resource-management",
+      "verdict": "pass",
+      "note": "Every body is read, and the signal of the run reaches every request and wait. Drafts that are left are named in the change record. Fixed in this review: a deleted store kept looking alive; it is marked with deletedAt, and inventory-<kind> names the stores there are."
+    },
+    {
+      "id": "published-surface-hygiene",
+      "verdict": "pass",
+      "note": "Only example domains, documentation addresses and made-up keys; a search of every file for the names, hosts and addresses of the network and the account this was developed on found nothing. Fixed in this review: two README links that broke in the package, token scopes that were too narrow for two purge methods, and a description that promised more than the code does."
+    },
+    {
+      "id": "schema-strictness",
+      "verdict": "pass",
+      "note": "Resources are written with exactly the fields of their schemas. Objects of a version are open records on purpose, because their fields differ by kind; unknown kinds and fields are refused before any request. Tests pass a _client argument that is in no schema, so swamp strips it from real input."
+    },
+    {
+      "id": "lifetime-gc",
+      "verdict": "pass",
+      "note": "Every resource has lifetime infinite and a garbageCollection count."
+    },
+    {
+      "id": "crud-completeness",
+      "verdict": "pass",
+      "note": "Services, objects of a version, domains, stores and their items, subscriptions, certificates, keys and service authorizations can be made, read and deleted, and changed where Fastly allows it. Creating users and tokens is left out on purpose, and the README lists what is not covered."
+    },
+    {
+      "id": "preflight-checks",
+      "verdict": "pass",
+      "note": "Validation runs inside each method before the first request that changes something: known kinds and fields, references by name, confirm on deletes, a certificate that would lose domains. No labelled checks are declared, so none can be skipped."
+    },
+    {
+      "id": "instance-names",
+      "verdict": "pass",
+      "note": "Names are built from the ids of Fastly or fixed. Fixed in this review: *.example.com and wildcard.example.com shared one change record."
+    },
+    {
+      "id": "data-access",
+      "verdict": "pass",
+      "note": "Not applicable: no method reads stored data, state always comes from Fastly."
+    },
+    {
+      "id": "version-upgrades",
+      "verdict": "pass",
+      "note": "Not applicable: first version."
+    }
+  ]
+}

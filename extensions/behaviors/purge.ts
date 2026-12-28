@@ -70,6 +70,10 @@ export const behavior = {
         context: Context,
       ) => {
         const client = clientFor(args, context);
+        // The error of URL itself quotes the text, with a query that can be secret.
+        if (!URL.canParse(args.url)) {
+          throw new Error("url is not a valid URL");
+        }
         const u = new URL(args.url);
         if (u.username || u.password) {
           throw new Error(
