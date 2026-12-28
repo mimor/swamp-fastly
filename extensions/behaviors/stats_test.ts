@@ -391,7 +391,7 @@ Deno.test("domainInspector sums every page per domain, busiest first", async () 
   );
   const { written } = await ok(fastly, "domainInspector", {
     service: "www",
-    from: "2026-01-01T00:00:00Z",
+    from: "2026-01-01T00:00:00",
     to: String(DAY1 + 86400),
     region: "usa",
   });

@@ -72,6 +72,14 @@ export const KINDS: Record<string, Kind> = {
     secret: [],
   },
   "backend": {
+    refills: [
+      "between_bytes_timeout",
+      "connect_timeout",
+      "first_byte_timeout",
+      "max_conn",
+      "port",
+      "weight",
+    ],
     json: true,
     fields: {
       "address": "string",
@@ -834,6 +842,10 @@ export function redact(kindName: string, object: ConfigObject): ConfigObject {
   for (const field of kindOf(kindName).secret) {
     if (copy[field] != null && copy[field] !== "") copy[field] = REDACTED;
   }
+  // The URL of a logging endpoint can hold a user name and password.
+  if (typeof copy.url === "string") {
+    copy.url = copy.url.replace(/^(\w+:\/\/)[^/?#]*@/, `$1${REDACTED}@`);
+  }
   return copy;
 }
 
@@ -857,7 +869,10 @@ export function objectProblems(
           Object.keys(fields).join(", ") || "name"
         }`,
       );
-    } else if (value === REDACTED) {
+    } else if (
+      value === REDACTED ||
+      (field === "url" && String(value).includes(REDACTED))
+    ) {
       problems.push(`${label}: ${field} holds a redacted value, not a secret`);
     } else if (
       (value === null || value === "") &&
@@ -925,6 +940,21 @@ export function encodeFields(
         : value;
     }
     return { json };
+  }
+  // Only JSON can say null, which is how the placement of logging is cleared.
+  if (values.placement === null) {
+    return {
+      json: Object.fromEntries(
+        Object.entries(values).map(([field, value]) => [
+          field,
+          field === "placement"
+            ? null
+            : kind.fields[field] === "bool01"
+            ? (value ? "1" : "0")
+            : value ?? "",
+        ]),
+      ),
+    };
   }
   const form: Record<string, string | string[]> = {};
   for (const [field, value] of Object.entries(values)) {

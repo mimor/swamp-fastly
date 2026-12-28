@@ -236,7 +236,9 @@ export class FastlyClient {
     try {
       return JSON.parse(text);
     } catch {
-      throw new Error(`Fastly answered ${method} ${path} with no JSON`);
+      throw new Error(
+        `Fastly answered ${method} ${path.split("?")[0]} with no JSON`,
+      );
     }
   }
 

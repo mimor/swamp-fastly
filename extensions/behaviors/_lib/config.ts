@@ -23,6 +23,7 @@ import {
   kindsFor,
   objectProblems,
   redact,
+  REDACTED,
   sameValue,
   toObject,
 } from "./objects.ts";
@@ -615,7 +616,7 @@ export async function runChange(
  * Activate a version. When the call fails it may still have been carried out,
  * so the versions are read again before it is called a failure.
  */
-async function activate(
+export async function activate(
   client: FastlyClient,
   serviceId: string,
   number: number,
@@ -765,4 +766,19 @@ export function withSecrets(
       list.map((o) => ({ ...o, ...secrets[kind]?.[String(o.name)] })),
     ]),
   );
+}
+
+/** The same text without the secrets that the changes send, should it quote one. */
+export function withoutSecrets(
+  text: string | null,
+  changes: readonly Change[],
+): string | null {
+  if (text === null) return null;
+  const secrets = changes
+    .filter((c) => KIND_NAMES.includes(c.kind))
+    .flatMap((c) => kindOf(c.kind).secret.map((field) => c.to[field]))
+    .filter((s): s is string => typeof s === "string" && s.trim() !== "")
+    .map((s) => s.trim())
+    .sort((a, b) => b.length - a.length);
+  return secrets.reduce((t, s) => t.replaceAll(s, REDACTED), text);
 }
