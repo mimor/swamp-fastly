@@ -1,0 +1,36 @@
+manifestVersion: 1
+name: "@mimor/fastly"
+version: "2026.12.28.1"
+license: MIT
+repository: https://github.com/mimor/swamp-fastly
+description: |
+  Manages Fastly services through the Fastly API. Records services and their
+  versions, and changes what a version is made of (domains, backends, VCL,
+  logging and more) on a draft that Fastly validates before it can
+  go live. Also keeps the domains of the account, purges the cache, keeps ACL entries, dictionary items, Config,
+  KV and Secret Stores, manages TLS subscriptions, certificates and activations,
+  and records account access, public IP ranges and traffic statistics. Changes
+  are additive, can be planned first, and deletes need a confirmation.
+
+behaviors:
+  - service.ts
+  - config.ts
+  - domain.ts
+  - purge.ts
+  - edge_data.ts
+  - store.ts
+  - tls.ts
+  - account.ts
+  - stats.ts
+
+additionalFiles:
+  - README.md
+  - LICENSE
+
+labels:
+  - fastly
+  - cdn
+  - cache
+  - edge
+  - tls
+  - vcl
